@@ -43,8 +43,8 @@ ClickStep toClickStep(const ClickType type) noexcept {
 int run(const ClickerParams &p, const ITimer &timer, const std::stop_token &st) {
     const auto [wheel, times, button, direction] = toClickStep(p.clickType);
 
-    // wait between rounds: intervalMs is the whole cycle, so every hold inside the round is taken
-    // out of it -- a double click holds twice. wheel has no "hold", so the wait is the full interval.
+    //   - wait between rounds = max(0, intervalMs - times * holdMs) (interval is the cycle, every hold
+    //     inside the round deducted -- a double click holds twice); wheel types have no hold, wait = intervalMs
     const int gapMs = wheel ? p.intervalMs : std::max(0, p.intervalMs - times * p.holdMs);
 
     // start delay: after the hotkey press the hand must release it and switch windows, so wait a bit first.

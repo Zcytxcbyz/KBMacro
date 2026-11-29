@@ -342,3 +342,20 @@ TEST(Normalize, MaxActionsStopsEarly) {
     const auto actions = recorder::normalize(events, opts);
     EXPECT_EQ(actions.size(), 2u);
 }
+
+TEST(Normalize, ClickDelayIsMeasuredToThePress) {
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, 65, 0), // A down
+            keyEvent(RawKind::KeyUp, 65, 20), // A up -> press, hold 20, the action ends at 20
+            buttonEvent(RawKind::ButtonDown, MouseButton::Left, 100, 100, 100),
+            buttonEvent(RawKind::ButtonUp, MouseButton::Left, 100, 100, 150),
+    };
+
+    const auto actions = recorder::normalize(events, plainOpts());
+    ASSERT_EQ(actions.size(), 2u);
+
+    EXPECT_EQ(actions[1].type, ActionType::MouseClick);
+    EXPECT_EQ(actions[1].holdMs, 50);
+    // 100 (press) - 20 (previous action ended) = 80, not 150 - 20 = 130
+    EXPECT_EQ(actions[1].delayMs, 80);
+}

@@ -203,7 +203,12 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
                     auto click = Action{
                             .type = ActionType::MouseClick, .x = pendingX, .y = pendingY, .button = pendingButton};
                     click.holdMs = static_cast<int>(e.time - pendingTime);
-                    push(click, e.time);
+                    // delay points at the press: playback waits delayMs, then presses and holds holdMs,
+                    // so the release lands back on the recorded time. lastTime stays at the release.
+                    click.delayMs = haveLast ? static_cast<int>(pendingTime - lastTime) : 0;
+                    haveLast = true;
+                    lastTime = e.time; // the click covers the whole span
+                    out.push_back(std::move(click));
                 }
 
                 havePendingDown = false;
