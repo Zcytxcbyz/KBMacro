@@ -93,7 +93,7 @@ TEST(ActionScale, CoordinatesAndKeysAreUntouched) {
     EXPECT_EQ(actions[1].hotkey.modifiers, hk::kModCtrl);
     EXPECT_EQ(actions[1].keyEvent, KeyEventType::Down);
     EXPECT_EQ(actions[1].delayMs, 15);
-    EXPECT_EQ(actions[1].holdMs, 0); // keyboard actions have no hold duration, so it must not be written
+    EXPECT_EQ(actions[1].holdMs, 0); // an unfolded Keyboard action has no hold; it must stay zero
 }
 
 TEST(ActionScale, NonPositiveFactorIsIgnored) {
@@ -104,4 +104,32 @@ TEST(ActionScale, NonPositiveFactorIsIgnored) {
 
     EXPECT_EQ(actions[0].holdMs, 50);
     EXPECT_EQ(actions[0].delayMs, 100);
+}
+
+TEST(ActionScale, KeyboardPressHoldScales) {
+    Action press;
+    press.type = ActionType::KeyboardPress;
+    press.hotkey = Hotkey{.modifiers = 0u, .vk = 0x41};
+    press.holdMs = 80;
+    press.delayMs = 200;
+
+    std::vector<Action> actions{press};
+
+    action::scaleActions(actions, 4.0);
+
+    EXPECT_EQ(actions[0].holdMs, 20);
+    EXPECT_EQ(actions[0].delayMs, 50);
+}
+
+TEST(ActionScale, KeyboardPressHoldRespectsMinimum) {
+    Action press;
+    press.type = ActionType::KeyboardPress;
+    press.hotkey = Hotkey{.modifiers = 0u, .vk = 0x41};
+    press.holdMs = 10;
+
+    std::vector<Action> actions{press};
+
+    action::scaleActions(actions, 4.0);
+
+    EXPECT_EQ(actions[0].holdMs, 5); // kMinHoldMs floors the scaled value
 }

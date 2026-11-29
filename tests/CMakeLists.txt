@@ -48,6 +48,7 @@ set(TEST_SOURCES
         test_ratelimiter.cpp
         test_actionscale.cpp
         test_langtable.cpp
+        test_action_contract.cpp
 )
 
 add_executable(KBMacroTests ${TEST_SOURCES} ${TESTED_SOURCES})

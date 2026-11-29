@@ -26,8 +26,8 @@ void action::scaleActions(std::vector<Action> &actions, const double factor) {
     for (Action &a : actions) {
         a.delayMs = scaleMs(a.delayMs, factor);
 
-        // only mouse clicks carry a "hold duration"; keyboard is separate down/up actions without holdMs.
-        if (a.type == ActionType::MouseClick && a.holdMs > 0) {
+        // hold duration exists for mouse clicks and for folded key presses
+        if (a.holdMs > 0 && (a.type == ActionType::MouseClick || a.type == ActionType::KeyboardPress)) {
             a.holdMs = std::max(kMinHoldMs, scaleMs(a.holdMs, factor));
         }
     }
