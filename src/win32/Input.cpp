@@ -175,6 +175,30 @@ void sendEvents(std::vector<INPUT> events, std::string what, std::vector<INPUT> 
     throw input::SendInputError(what + " failed: sent=" + std::to_string(sent) + "/" + std::to_string(expected) +
                                 ", GetLastError=" + std::to_string(error));
 }
+
+// Absolute positioning: 65535 maps to the last pixel, so the divisor is width/height - 1.
+// Shared by moveTo and moveBy so both go through the same path.
+void moveAbsolute(const int x, const int y, std::string what) {
+    const int screenX = ::GetSystemMetrics(SM_XVIRTUALSCREEN);
+    const int screenY = ::GetSystemMetrics(SM_YVIRTUALSCREEN);
+    const int screenW = ::GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    const int screenH = ::GetSystemMetrics(SM_CYVIRTUALSCREEN);
+
+    const int spanW = (screenW > 1) ? screenW - 1 : 1;
+    const int spanH = (screenH > 1) ? screenH - 1 : 1;
+
+    const int normX = ::MulDiv(x - screenX, 65535, spanW);
+    const int normY = ::MulDiv(y - screenY, 65535, spanH);
+
+    if constexpr (kDryRun) {
+        // in dry run also log the normalized result: no need to recompute the formula by hand
+        what += " norm=(" + std::to_string(normX) + ", " + std::to_string(normY) + ")";
+    }
+
+    sendEvents({makeMouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, normX, normY)},
+               std::move(what));
+}
+
 } // namespace
 
 namespace input {
@@ -199,33 +223,25 @@ void init() {
 }
 
 void moveTo(const int x, const int y) {
-    const int screenX = ::GetSystemMetrics(SM_XVIRTUALSCREEN);
-    const int screenY = ::GetSystemMetrics(SM_YVIRTUALSCREEN);
-    const int screenW = ::GetSystemMetrics(SM_CXVIRTUALSCREEN);
-    const int screenH = ::GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
-    // 65535 maps to the last pixel -> the divisor is width/height - 1; a 1-pixel edge case falls back to 1.
-    const int spanW = (screenW > 1) ? screenW - 1 : 1;
-    const int spanH = (screenH > 1) ? screenH - 1 : 1;
-
-    const int normX = ::MulDiv(x - screenX, 65535, spanW);
-    const int normY = ::MulDiv(y - screenY, 65535, spanH);
-
-    std::string what = "move to (" + std::to_string(x) + ", " + std::to_string(y) + ")";
-    if constexpr (kDryRun) {
-        // in dry run also log the normalized result: no need to recompute the formula by hand when coords are off
-        what += " norm=(" + std::to_string(normX) + ", " + std::to_string(normY) + ")";
-    }
-
-    sendEvents({makeMouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, normX, normY)},
-               std::move(what));
+    moveAbsolute(x, y, "move to (" + std::to_string(x) + ", " + std::to_string(y) + ")");
 }
 
 void moveBy(const int dx, const int dy) {
-    // relative move: send MOUSEEVENTF_MOVE only, without ABSOLUTE / VIRTUALDESK,
-    // dx/dy are physical pixel deltas (the system clamps them at the screen edge).
-    sendEvents({makeMouse(MOUSEEVENTF_MOVE, dx, dy)},
-               "move by (" + std::to_string(dx) + ", " + std::to_string(dy) + ")");
+    // Relative moves read the cursor and then move absolutely on purpose: a plain
+    // MOUSEEVENTF_MOVE goes through the pointer acceleration curve, so the same 20 px
+    // offset can travel 40-60 px. Action::relative promises an exact offset.
+    POINT cursor{};
+    if (!::GetCursorPos(&cursor)) {
+        LOG_WARN("input: move by ({}, {}) failed: GetCursorPos error={}", dx, dy, ::GetLastError());
+        return;
+    }
+
+    const int targetX = cursor.x + dx;
+    const int targetY = cursor.y + dy;
+    moveAbsolute(targetX,
+                 targetY,
+                 "move by (" + std::to_string(dx) + ", " + std::to_string(dy) + ") to (" + std::to_string(targetX) +
+                         ", " + std::to_string(targetY) + ")");
 }
 
 void buttonDown(const MouseButton button) {
