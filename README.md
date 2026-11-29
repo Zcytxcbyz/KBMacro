@@ -101,7 +101,7 @@ Lookup order at runtime:
 
 A partially translated file therefore still works, but a complete one is what
 you want: `i18n: loaded N entr(ies) from JSON resource 21x` should report the
-same N as `en-US.json` (204 at the time of writing) and no `WARN` should follow
+same N as `en-US.json` (205 at the time of writing) and no `WARN` should follow
 in the same run.
 
 To add a language:

@@ -37,6 +37,7 @@ ClickerParams makeParams(const RunMode mode, const int count, const ClickType ty
 
 constexpr ITimer::Duration kHold{5}; // one hold wait
 constexpr ITimer::Duration kGap{95}; // button round gap (100 - 5)
+constexpr ITimer::Duration kDoubleGap{90}; // double round gap (100 - 2*5)
 
 } // namespace
 
@@ -104,10 +105,13 @@ TEST(Run, DoubleCountsAsOneRound) {
     FakeTimer timer;
     const ClickerParams p = makeParams(RunMode::Counted, 2, ClickType::Double);
 
-    // a double click counts as one round (same as Counted); two rounds = four holds, one gap
+    // a double click counts as one round; two rounds = four holds, one gap with both holds deducted
     EXPECT_EQ(clicker::run(p, timer, std::stop_token{}), 2);
     EXPECT_EQ(timer.countWaits(kHold), 4u);
-    EXPECT_EQ(timer.countWaits(kGap), 1u);
+    EXPECT_EQ(timer.countWaits(kDoubleGap), 1u);
+
+    // the old behaviour (deducting only one hold) must be gone
+    EXPECT_EQ(timer.countWaits(kGap), 0u);
 }
 
 TEST(Run, GapDeductsHoldTime) {
