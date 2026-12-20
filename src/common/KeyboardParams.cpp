@@ -4,10 +4,10 @@
 #include <algorithm>
 
 namespace {
-    inline constexpr int kIntervalMsMin = 10;
-    inline constexpr int kIntervalMsMax = 60000;
-    inline constexpr int kHoldMsMin = 5;
-    inline constexpr int kHoldMsMax = 200;
+inline constexpr int kIntervalMsMin = 10;
+inline constexpr int kIntervalMsMax = 60000;
+inline constexpr int kHoldMsMin = 5;
+inline constexpr int kHoldMsMax = 200;
 } // namespace
 
 void to_json(nlohmann::json &j, const KeyboardParams &p) {

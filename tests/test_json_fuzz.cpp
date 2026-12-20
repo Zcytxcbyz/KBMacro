@@ -41,9 +41,27 @@ constexpr int kMaxWheelSteps = 100;
 
 int randomInt32(std::mt19937 &rng) {
     static constexpr int kValues[] = {
-            0, 1, -1, 2, 5, 10, 50, 100, 200, 1000, 5000, 86400, 999999, 1000000,
-            -32767, 32767, -32768, 60000, 100000000,
-            std::numeric_limits<int>::min(), std::numeric_limits<int>::max(),
+            0,
+            1,
+            -1,
+            2,
+            5,
+            10,
+            50,
+            100,
+            200,
+            1000,
+            5000,
+            86400,
+            999999,
+            1000000,
+            -32767,
+            32767,
+            -32768,
+            60000,
+            100000000,
+            std::numeric_limits<int>::min(),
+            std::numeric_limits<int>::max(),
     };
     return kValues[rng() % std::size(kValues)];
 }
@@ -58,13 +76,25 @@ nlohmann::json randomNumber(std::mt19937 &rng) {
 
 nlohmann::json randomJsonValue(std::mt19937 &rng) {
     switch (rng() % 8u) {
-        case 0: return nullptr;
-        case 1: return (rng() % 2u) == 0u;
-        case 2: return randomInt32(rng);
-        case 3: return randomNumber(rng);
+        case 0:
+            return nullptr;
+        case 1:
+            return (rng() % 2u) == 0u;
+        case 2:
+            return randomInt32(rng);
+        case 3:
+            return randomNumber(rng);
         case 4: {
             static constexpr const char *kStrings[] = {
-                    "", "Left", "Right", "MouseClick", "KeyboardPress", "Unknown", "Ctrl", "?", "123",
+                    "",
+                    "Left",
+                    "Right",
+                    "MouseClick",
+                    "KeyboardPress",
+                    "Unknown",
+                    "Ctrl",
+                    "?",
+                    "123",
             };
             return kStrings[rng() % std::size(kStrings)];
         }
@@ -79,7 +109,8 @@ nlohmann::json randomJsonValue(std::mt19937 &rng) {
             obj["k"] = 1;
             return obj;
         }
-        default: return randomInt32(rng);
+        default:
+            return randomInt32(rng);
     }
 }
 
@@ -92,8 +123,14 @@ nlohmann::json validHotkeyJson() {
 
 const char *randomActionType(std::mt19937 &rng) {
     static constexpr const char *kTypes[] = {
-            "MouseMove", "MouseClick", "MouseWheel", "Keyboard", "KeyboardPress",
-            "MouseDown", "MouseUp", "Delay",
+            "MouseMove",
+            "MouseClick",
+            "MouseWheel",
+            "Keyboard",
+            "KeyboardPress",
+            "MouseDown",
+            "MouseUp",
+            "Delay",
     };
     return kTypes[rng() % std::size(kTypes)];
 }
@@ -115,7 +152,16 @@ const char *randomKeyEvent(std::mt19937 &rng) {
 
 const char *randomClickType(std::mt19937 &rng) {
     static constexpr const char *kNames[] = {
-            "Left", "Right", "Middle", "Double", "WheelUp", "WheelDown", "WheelLeft", "WheelRight", "Side1", "Side2",
+            "Left",
+            "Right",
+            "Middle",
+            "Double",
+            "WheelUp",
+            "WheelDown",
+            "WheelLeft",
+            "WheelRight",
+            "Side1",
+            "Side2",
     };
     return kNames[rng() % std::size(kNames)];
 }
@@ -240,8 +286,17 @@ TEST(JsonFuzz, ActionNumericValuesClampAndRoundTrip) {
 TEST(JsonFuzz, ActionArbitraryValuesDoNotEscape) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kActionArbitrarySeed);
     static constexpr const char *kFields[] = {
-            "type", "x", "y", "relative", "button", "holdMs", "direction", "steps",
-            "key", "event", "delayMs",
+            "type",
+            "x",
+            "y",
+            "relative",
+            "button",
+            "holdMs",
+            "direction",
+            "steps",
+            "key",
+            "event",
+            "delayMs",
     };
     for (int caseNo = 0; caseNo < fuzzcfg::kActionArbitraryCases; ++caseNo) {
         nlohmann::json j = nlohmann::json::object();
@@ -271,7 +326,19 @@ TEST(JsonFuzz, ConfigNumericValuesClampAndRoundTrip) {
         j["recordStartDelayMs"] = randomInt32(rng);
         j["recordMaxActions"] = randomInt32(rng);
         static constexpr double kSpeeds[] = {
-                0.0, 0.1, 0.25, 0.37, 1.0, 1.37, 2.8, 4.0, 4.5, 100.0, -1.0, 1e12, 1e300,
+                0.0,
+                0.1,
+                0.25,
+                0.37,
+                1.0,
+                1.37,
+                2.8,
+                4.0,
+                4.5,
+                100.0,
+                -1.0,
+                1e12,
+                1e300,
         };
         j["playbackSpeed"] = kSpeeds[rng() % std::size(kSpeeds)];
         j["tabIndex"] = randomInt32(rng);
@@ -306,9 +373,20 @@ TEST(JsonFuzz, ConfigNumericValuesClampAndRoundTrip) {
 TEST(JsonFuzz, ConfigArbitraryValuesDoNotEscape) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kConfigArbitrarySeed);
     static constexpr const char *kKeys[] = {
-            "language", "timerMode", "timerHybridSpinMs", "recordMoveIntervalMs", "recordIgnoreInjected",
-            "recordStartDelayMs", "recordMaxActions", "playbackSpeed", "alwaysOnTop", "tabIndex",
-            "hotkeys", "hotkeyEnabled", "window", "flags",
+            "language",
+            "timerMode",
+            "timerHybridSpinMs",
+            "recordMoveIntervalMs",
+            "recordIgnoreInjected",
+            "recordStartDelayMs",
+            "recordMaxActions",
+            "playbackSpeed",
+            "alwaysOnTop",
+            "tabIndex",
+            "hotkeys",
+            "hotkeyEnabled",
+            "window",
+            "flags",
     };
     for (int caseNo = 0; caseNo < fuzzcfg::kConfigArbitraryCases; ++caseNo) {
         nlohmann::json j = Config{};
@@ -386,7 +464,14 @@ TEST(JsonFuzz, ParamsNumericValuesClampAndRoundTrip) {
 TEST(JsonFuzz, ParamsArbitraryValuesDoNotEscape) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kParamsArbitrarySeed);
     static constexpr const char *kClickerKeys[] = {
-            "ignorePosition", "x", "y", "clickType", "wheelSteps", "intervalMs", "holdMs", "run",
+            "ignorePosition",
+            "x",
+            "y",
+            "clickType",
+            "wheelSteps",
+            "intervalMs",
+            "holdMs",
+            "run",
     };
     static constexpr const char *kKeyboardKeys[] = {"hotkey", "intervalMs", "holdMs", "run"};
     static constexpr const char *kRunKeys[] = {"mode", "durationSec", "count", "startDelayMs"};

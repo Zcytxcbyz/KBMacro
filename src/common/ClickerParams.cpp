@@ -3,14 +3,14 @@
 #include <algorithm>
 
 namespace {
-    // Import bounds match the spin ranges in ClickerPanel; imported files are hand-editable.
-    inline constexpr int kParamCoordMax = 32767;
-    inline constexpr int kWheelStepsMin = 1;
-    inline constexpr int kWheelStepsMax = 10;
-    inline constexpr int kIntervalMsMin = 10;
-    inline constexpr int kIntervalMsMax = 60000;
-    inline constexpr int kHoldMsMin = 5;
-    inline constexpr int kHoldMsMax = 200;
+// Import bounds match the spin ranges in ClickerPanel; imported files are hand-editable.
+inline constexpr int kParamCoordMax = 32767;
+inline constexpr int kWheelStepsMin = 1;
+inline constexpr int kWheelStepsMax = 10;
+inline constexpr int kIntervalMsMin = 10;
+inline constexpr int kIntervalMsMax = 60000;
+inline constexpr int kHoldMsMin = 5;
+inline constexpr int kHoldMsMax = 200;
 } // namespace
 
 void to_json(nlohmann::json &j, const ClickerParams &p) {
