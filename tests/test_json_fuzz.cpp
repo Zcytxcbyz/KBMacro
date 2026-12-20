@@ -31,15 +31,13 @@
 #include "common/LangTable.hpp"
 #include "common/Types.hpp"
 
+#include "test_fuzz_config.hpp"
+
 namespace {
 
 constexpr int kMaxCoord = 32767;
 constexpr int kMaxDurationMs = 3600000;
 constexpr int kMaxWheelSteps = 100;
-
-std::mt19937 makeRng(const std::uint32_t seed) {
-    return std::mt19937(seed);
-}
 
 int randomInt32(std::mt19937 &rng) {
     static constexpr int kValues[] = {
@@ -211,8 +209,8 @@ void expectConfigBounds(const Config &c, const int caseNo) {
 // ---------------------------------------------------------------------------
 
 TEST(JsonFuzz, ActionNumericValuesClampAndRoundTrip) {
-    auto rng = makeRng(0xA11CEu);
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kActionNumericSeed);
+    for (int caseNo = 0; caseNo < fuzzcfg::kActionNumericCases; ++caseNo) {
         nlohmann::json j = nlohmann::json::object();
         j["type"] = randomActionType(rng);
         j["relative"] = (rng() % 2u) == 0u;
@@ -240,12 +238,12 @@ TEST(JsonFuzz, ActionNumericValuesClampAndRoundTrip) {
 }
 
 TEST(JsonFuzz, ActionArbitraryValuesDoNotEscape) {
-    auto rng = makeRng(0xA27CEu);
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kActionArbitrarySeed);
     static constexpr const char *kFields[] = {
             "type", "x", "y", "relative", "button", "holdMs", "direction", "steps",
             "key", "event", "delayMs",
     };
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kActionArbitraryCases; ++caseNo) {
         nlohmann::json j = nlohmann::json::object();
         for (const char *field : kFields) {
             if ((rng() % 4u) != 0u) {
@@ -265,8 +263,8 @@ TEST(JsonFuzz, ActionArbitraryValuesDoNotEscape) {
 }
 
 TEST(JsonFuzz, ConfigNumericValuesClampAndRoundTrip) {
-    auto rng = makeRng(0xC0FFEEu);
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kConfigNumericSeed);
+    for (int caseNo = 0; caseNo < fuzzcfg::kConfigNumericCases; ++caseNo) {
         nlohmann::json j = Config{};
         j["timerHybridSpinMs"] = randomInt32(rng);
         j["recordMoveIntervalMs"] = randomInt32(rng);
@@ -306,13 +304,13 @@ TEST(JsonFuzz, ConfigNumericValuesClampAndRoundTrip) {
 }
 
 TEST(JsonFuzz, ConfigArbitraryValuesDoNotEscape) {
-    auto rng = makeRng(0xC0A57u);
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kConfigArbitrarySeed);
     static constexpr const char *kKeys[] = {
             "language", "timerMode", "timerHybridSpinMs", "recordMoveIntervalMs", "recordIgnoreInjected",
             "recordStartDelayMs", "recordMaxActions", "playbackSpeed", "alwaysOnTop", "tabIndex",
             "hotkeys", "hotkeyEnabled", "window", "flags",
     };
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kConfigArbitraryCases; ++caseNo) {
         nlohmann::json j = Config{};
         const auto count = (rng() % 3u) + 1u;
         for (std::uint32_t k = 0; k < count; ++k) {
@@ -330,8 +328,8 @@ TEST(JsonFuzz, ConfigArbitraryValuesDoNotEscape) {
 }
 
 TEST(JsonFuzz, ParamsNumericValuesClampAndRoundTrip) {
-    auto rng = makeRng(0xC11C4Eu);
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kParamsNumericSeed);
+    for (int caseNo = 0; caseNo < fuzzcfg::kParamsNumericCases; ++caseNo) {
         nlohmann::json clicker = ClickerParams{};
         clicker["ignorePosition"] = (rng() % 2u) == 0u;
         clicker["x"] = randomInt32(rng);
@@ -386,14 +384,14 @@ TEST(JsonFuzz, ParamsNumericValuesClampAndRoundTrip) {
 }
 
 TEST(JsonFuzz, ParamsArbitraryValuesDoNotEscape) {
-    auto rng = makeRng(0x9A2C4Eu);
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kParamsArbitrarySeed);
     static constexpr const char *kClickerKeys[] = {
             "ignorePosition", "x", "y", "clickType", "wheelSteps", "intervalMs", "holdMs", "run",
     };
     static constexpr const char *kKeyboardKeys[] = {"hotkey", "intervalMs", "holdMs", "run"};
     static constexpr const char *kRunKeys[] = {"mode", "durationSec", "count", "startDelayMs"};
     static constexpr const char *kScreenKeys[] = {"width", "height", "dpi"};
-    for (int caseNo = 0; caseNo < 1500; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kParamsArbitraryCases; ++caseNo) {
         nlohmann::json clicker = ClickerParams{};
         const auto clickerCount = (rng() % 3u) + 1u;
         for (std::uint32_t k = 0; k < clickerCount; ++k) {
@@ -450,11 +448,11 @@ TEST(JsonFuzz, ParamsArbitraryValuesDoNotEscape) {
 }
 
 TEST(JsonFuzz, HotkeyArbitraryValuesStayValid) {
-    auto rng = makeRng(0x40A7u);
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kHotkeyArbitrarySeed);
     const unsigned allMods = utils::modifierBitForVk(0x10) | utils::modifierBitForVk(0x11) |
                              utils::modifierBitForVk(0x12) | utils::modifierBitForVk(0x5B) |
                              utils::modifierBitForVk(0x5C);
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kHotkeyArbitraryCases; ++caseNo) {
         nlohmann::json h = nlohmann::json::object();
         if ((rng() % 3u) != 0u) h["modifiers"] = randomJsonValue(rng);
         if ((rng() % 3u) != 0u) h["vk"] = randomJsonValue(rng);
@@ -469,9 +467,9 @@ TEST(JsonFuzz, HotkeyArbitraryValuesStayValid) {
 }
 
 TEST(JsonFuzz, LanguageTableRandomInputOnlyRuntimeError) {
-    auto rng = makeRng(0x1A2B3Cu);
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kLangTableRandomSeed);
     static constexpr char kAlphabet[] = "{}[]\":,\\ 0123456789abcdefXYZ_-+\n\t";
-    for (int caseNo = 0; caseNo < 3000; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kLangTableRandomCases; ++caseNo) {
         const auto len = static_cast<std::size_t>(rng() % 96u);
         std::string s;
         s.reserve(len);

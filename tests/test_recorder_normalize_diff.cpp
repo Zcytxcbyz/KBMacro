@@ -30,6 +30,8 @@
 #include "common/Types.hpp"
 #include "modules/RecorderNormalize.hpp"
 
+#include "test_fuzz_config.hpp"
+
 namespace {
 
 using recorder::NormalizeOptions;
@@ -406,11 +408,9 @@ void generateCase(std::mt19937 &rng, NormalizeOptions &opts, std::vector<RawEven
 // ---------------------------------------------------------------------------
 
 TEST(RecorderNormalizeDiff, RandomEventsMatchOracle) {
-    // NOLINTNEXTLINE(cert-msc51-cpp) -- fixed seed keeps a failure reproducible
-    std::mt19937 rng(0x5EED1234u);
-    constexpr int kCases = 20000;
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kNormalizeDiffSeed);
 
-    for (int caseNo = 0; caseNo < kCases; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kNormalizeDiffCases; ++caseNo) {
         NormalizeOptions opts;
         std::vector<RawEvent> events;
         generateCase(rng, opts, events);
@@ -432,8 +432,8 @@ TEST(RecorderNormalizeDiff, RandomEventsMatchOracle) {
 
         if (!ok) {
             std::ostringstream msg;
-            msg << "case " << caseNo << " (seed=0x5EED1234u): got " << got.size() << " action(s), oracle says "
-                << want.size() << " action(s)";
+            msg << "case " << caseNo << " (seed=" << fuzzcfg::kNormalizeDiffSeed << "): got " << got.size()
+                << " action(s), oracle says " << want.size() << " action(s)";
             if (got.size() == want.size()) msg << ", first differing index " << firstDiff;
             msg << "\nopts: startKeyVk=" << opts.startKeyVk << " stopKeyVk=" << opts.stopKeyVk
                 << " startMods=" << opts.startMods << " stopMods=" << opts.stopMods << "\nevents:\n";
@@ -455,11 +455,9 @@ TEST(RecorderNormalizeDiff, RandomEventsMatchOracle) {
 // ---------------------------------------------------------------------------
 
 TEST(RecorderNormalizeProps, RandomOutputRespectsBoundsAndJsonRoundTrip) {
-    // NOLINTNEXTLINE(cert-msc51-cpp) -- fixed seed keeps a failure reproducible
-    std::mt19937 rng(0xBADC0DEu);
-    constexpr int kCases = 20000;
+    auto rng = fuzzcfg::makeRng(fuzzcfg::kNormalizePropsSeed);
 
-    for (int caseNo = 0; caseNo < kCases; ++caseNo) {
+    for (int caseNo = 0; caseNo < fuzzcfg::kNormalizePropsCases; ++caseNo) {
         NormalizeOptions opts;
         std::vector<RawEvent> events;
         generateCase(rng, opts, events);
