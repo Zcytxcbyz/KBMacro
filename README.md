@@ -245,9 +245,9 @@ cmake --build build/debug
 ctest --test-dir build/debug --output-on-failure
 ```
 
-201 cases, a few seconds on a modern machine. The suite covers the pure logic
-only — run modes, timing, action serialisation, coordinate adaptation, hotkey
-text formatting, recording normalisation and speed scaling. UI, hooks and
+The suite covers the pure logic only — run modes, timing, action serialisation,
+coordinate adaptation, hotkey text formatting, recording normalisation and speed
+scaling. Randomized test knobs live in `tests/test_fuzz_config.hpp`. UI, hooks and
 `SendInput` are covered by the manual smoke checklist instead.
 
 ## Tools
