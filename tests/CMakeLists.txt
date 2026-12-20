@@ -9,6 +9,8 @@
 
 include(GoogleTest)
 
+option(ENABLE_FUZZ_TESTS "Build the long-running randomized tests" ON)
+
 # Tested source files (add or remove as needed; overlaps the root SOURCES list)
 set(TESTED_SOURCES
         ${CMAKE_SOURCE_DIR}/src/common/Action.cpp
@@ -49,9 +51,13 @@ set(TEST_SOURCES
         test_langtable.cpp
         test_action_contract.cpp
         test_recorder_normalize.cpp
-        test_recorder_normalize_diff.cpp
-        test_json_fuzz.cpp
 )
+
+if(ENABLE_FUZZ_TESTS)
+    list(APPEND TEST_SOURCES
+            test_recorder_normalize_diff.cpp
+            test_json_fuzz.cpp)
+endif()
 
 add_executable(KBMacroTests ${TEST_SOURCES} ${TESTED_SOURCES})
 
