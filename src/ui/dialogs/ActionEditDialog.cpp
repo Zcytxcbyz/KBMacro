@@ -1,5 +1,7 @@
 #include "ui/dialogs/ActionEditDialog.hpp"
 
+#include <algorithm>
+
 #include <wx/statbox.h>
 
 #include "common/Hotkey.hpp"
@@ -68,6 +70,22 @@ wxPGChoices makeKeyEventChoices() {
 // types that take a "hold" duration: a click holds the button, a key press holds the key
 [[nodiscard]] bool hasHold(const ActionType t) noexcept {
     return t == ActionType::MouseClick || t == ActionType::KeyboardPress;
+}
+
+// Numeric field ranges; keep in sync with the clamping in Action::from_json
+// (src/common/Action.cpp: kMaxCoord / kMaxDurationMs / kMaxWheelSteps).
+constexpr int kMaxCoord = 32767;
+constexpr int kMaxDurationMs = 3600000;
+constexpr int kMaxWheelSteps = 100;
+
+// wxPropertyGrid validates wxIntProperty values against Min/Max when the editor commits;
+// without them any int (including negatives) is accepted.
+[[nodiscard]] wxIntProperty *makeBoundedIntProperty(
+        const wxString &label, const wxString &name, const int value, const int minValue, const int maxValue) {
+    auto *prop = new wxIntProperty(label, name, value);
+    prop->SetAttribute(wxPG_ATTR_MIN, wxVariant(static_cast<long>(minValue)));
+    prop->SetAttribute(wxPG_ATTR_MAX, wxVariant(static_cast<long>(maxValue)));
+    return prop;
 }
 
 } // namespace
@@ -208,15 +226,16 @@ void ActionEditDialog::rebuildParamGrid() {
     if (withCoords) {
         const auto labelX = m_action.relative ? TR(IDS_ACTION_PARAM_X_REL) : TR(IDS_ACTION_PARAM_X);
         const auto labelY = m_action.relative ? TR(IDS_ACTION_PARAM_Y_REL) : TR(IDS_ACTION_PARAM_Y);
-        m_grid->Append(new wxIntProperty(labelX, kPropX, m_action.x));
-        m_grid->Append(new wxIntProperty(labelY, kPropY, m_action.y));
+        m_grid->Append(makeBoundedIntProperty(labelX, kPropX, m_action.x, -kMaxCoord, kMaxCoord));
+        m_grid->Append(makeBoundedIntProperty(labelY, kPropY, m_action.y, -kMaxCoord, kMaxCoord));
     }
 
     if (m_action.type == ActionType::MouseWheel) {
         wxPGChoices dirChoices = makeWheelDirChoices();
         m_grid->Append(new wxEnumProperty(
                 TR(IDS_ACTION_PARAM_WHEEL_DIR), kPropWheelDir, dirChoices, static_cast<int>(m_action.wheelDirection)));
-        m_grid->Append(new wxIntProperty(TR(IDS_ACTION_PARAM_WHEEL_STEPS), kPropWheelSteps, m_action.wheelSteps));
+        m_grid->Append(makeBoundedIntProperty(
+                TR(IDS_ACTION_PARAM_WHEEL_STEPS), kPropWheelSteps, m_action.wheelSteps, 1, kMaxWheelSteps));
     }
 
     if (hasKey(m_action.type)) {
@@ -232,10 +251,11 @@ void ActionEditDialog::rebuildParamGrid() {
                 TR(IDS_ACTION_PARAM_KEY_EVENT), kPropKeyEvent, eventChoices, static_cast<int>(m_action.keyEvent)));
     }
 
-    m_grid->Append(new wxIntProperty(TR(IDS_ACTION_PARAM_DELAY), kPropDelay, m_action.delayMs));
+    m_grid->Append(makeBoundedIntProperty(TR(IDS_ACTION_PARAM_DELAY), kPropDelay, m_action.delayMs, 0, kMaxDurationMs));
 
     if (hasHold(m_action.type)) {
-        m_grid->Append(new wxIntProperty(TR(IDS_ACTION_PARAM_HOLD), kPropHold, m_action.holdMs));
+        m_grid->Append(
+                makeBoundedIntProperty(TR(IDS_ACTION_PARAM_HOLD), kPropHold, m_action.holdMs, 0, kMaxDurationMs));
     }
 }
 
@@ -243,11 +263,17 @@ void ActionEditDialog::rebuildParamGrid() {
 // read fields back from the grid (only properties present for the current type)
 // ============================================================
 void ActionEditDialog::collectFromGrid() {
-    const auto get = [this](const char *name) -> int {
+    const auto get = [this](const char *name) -> long {
         if (auto *p = m_grid->GetPropertyByName(name)) {
             return p->GetValue().GetLong();
         }
         return 0;
+    };
+
+    const auto getBounded = [this](const char *name, const int lo, const int hi, const int def) -> int {
+        auto *p = m_grid->GetPropertyByName(name);
+        if (p == nullptr) return def;
+        return static_cast<int>(std::clamp(p->GetValue().GetLong(), static_cast<long>(lo), static_cast<long>(hi)));
     };
 
     if (hasButton(m_action.type)) {
@@ -255,13 +281,13 @@ void ActionEditDialog::collectFromGrid() {
     }
 
     if (hasCoordinates(m_action.type)) {
-        m_action.x = get(kPropX);
-        m_action.y = get(kPropY);
+        m_action.x = getBounded(kPropX, -kMaxCoord, kMaxCoord, 0);
+        m_action.y = getBounded(kPropY, -kMaxCoord, kMaxCoord, 0);
     }
 
     if (m_action.type == ActionType::MouseWheel) {
         m_action.wheelDirection = static_cast<WheelDirection>(get(kPropWheelDir));
-        m_action.wheelSteps = get(kPropWheelSteps);
+        m_action.wheelSteps = getBounded(kPropWheelSteps, 1, kMaxWheelSteps, 1);
     }
 
     if (m_action.type == ActionType::Keyboard) {
@@ -269,10 +295,10 @@ void ActionEditDialog::collectFromGrid() {
         // hotkey is updated only by the "set key" button; the grid just displays it
     }
 
-    m_action.delayMs = get(kPropDelay);
+    m_action.delayMs = getBounded(kPropDelay, 0, kMaxDurationMs, 0);
 
     if (hasHold(m_action.type)) {
-        m_action.holdMs = get(kPropHold);
+        m_action.holdMs = getBounded(kPropHold, 0, kMaxDurationMs, 0);
     }
 }
 
