@@ -257,6 +257,7 @@ void expectConfigBounds(const Config &c, const int caseNo) {
 TEST(JsonFuzz, ActionNumericValuesClampAndRoundTrip) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kActionNumericSeed);
     for (int caseNo = 0; caseNo < fuzzcfg::kActionNumericCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kActionNumericSeed, caseNo));
         nlohmann::json j = nlohmann::json::object();
         j["type"] = randomActionType(rng);
         j["relative"] = (rng() % 2u) == 0u;
@@ -299,6 +300,7 @@ TEST(JsonFuzz, ActionArbitraryValuesDoNotEscape) {
             "delayMs",
     };
     for (int caseNo = 0; caseNo < fuzzcfg::kActionArbitraryCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kActionArbitrarySeed, caseNo));
         nlohmann::json j = nlohmann::json::object();
         for (const char *field : kFields) {
             if ((rng() % 4u) != 0u) {
@@ -320,6 +322,7 @@ TEST(JsonFuzz, ActionArbitraryValuesDoNotEscape) {
 TEST(JsonFuzz, ConfigNumericValuesClampAndRoundTrip) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kConfigNumericSeed);
     for (int caseNo = 0; caseNo < fuzzcfg::kConfigNumericCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kConfigNumericSeed, caseNo));
         nlohmann::json j = Config{};
         j["timerHybridSpinMs"] = randomInt32(rng);
         j["recordMoveIntervalMs"] = randomInt32(rng);
@@ -389,6 +392,7 @@ TEST(JsonFuzz, ConfigArbitraryValuesDoNotEscape) {
             "flags",
     };
     for (int caseNo = 0; caseNo < fuzzcfg::kConfigArbitraryCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kConfigArbitrarySeed, caseNo));
         nlohmann::json j = Config{};
         const auto count = (rng() % 3u) + 1u;
         for (std::uint32_t k = 0; k < count; ++k) {
@@ -408,6 +412,7 @@ TEST(JsonFuzz, ConfigArbitraryValuesDoNotEscape) {
 TEST(JsonFuzz, ParamsNumericValuesClampAndRoundTrip) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kParamsNumericSeed);
     for (int caseNo = 0; caseNo < fuzzcfg::kParamsNumericCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kParamsNumericSeed, caseNo));
         nlohmann::json clicker = ClickerParams{};
         clicker["ignorePosition"] = (rng() % 2u) == 0u;
         clicker["x"] = randomInt32(rng);
@@ -477,6 +482,7 @@ TEST(JsonFuzz, ParamsArbitraryValuesDoNotEscape) {
     static constexpr const char *kRunKeys[] = {"mode", "durationSec", "count", "startDelayMs"};
     static constexpr const char *kScreenKeys[] = {"width", "height", "dpi"};
     for (int caseNo = 0; caseNo < fuzzcfg::kParamsArbitraryCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kParamsArbitrarySeed, caseNo));
         nlohmann::json clicker = ClickerParams{};
         const auto clickerCount = (rng() % 3u) + 1u;
         for (std::uint32_t k = 0; k < clickerCount; ++k) {
@@ -538,6 +544,7 @@ TEST(JsonFuzz, HotkeyArbitraryValuesStayValid) {
                              utils::modifierBitForVk(0x12) | utils::modifierBitForVk(0x5B) |
                              utils::modifierBitForVk(0x5C);
     for (int caseNo = 0; caseNo < fuzzcfg::kHotkeyArbitraryCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kHotkeyArbitrarySeed, caseNo));
         nlohmann::json h = nlohmann::json::object();
         if ((rng() % 3u) != 0u) h["modifiers"] = randomJsonValue(rng);
         if ((rng() % 3u) != 0u) h["vk"] = randomJsonValue(rng);
@@ -555,13 +562,13 @@ TEST(JsonFuzz, LanguageTableRandomInputOnlyRuntimeError) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kLangTableRandomSeed);
     static constexpr char kAlphabet[] = "{}[]\":,\\ 0123456789abcdefXYZ_-+\n\t";
     for (int caseNo = 0; caseNo < fuzzcfg::kLangTableRandomCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kLangTableRandomSeed, caseNo));
         const auto len = static_cast<std::size_t>(rng() % 96u);
         std::string s;
         s.reserve(len);
         for (std::size_t k = 0; k < len; ++k) {
             s.push_back(kAlphabet[rng() % (std::size(kAlphabet) - 1)]);
         }
-        SCOPED_TRACE(caseNo);
         try {
             (void)parseLangTable(s);
         } catch (const std::runtime_error &) {

@@ -411,6 +411,7 @@ TEST(RecorderNormalizeDiff, RandomEventsMatchOracle) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kNormalizeDiffSeed);
 
     for (int caseNo = 0; caseNo < fuzzcfg::kNormalizeDiffCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kNormalizeDiffSeed, caseNo));
         NormalizeOptions opts;
         std::vector<RawEvent> events;
         generateCase(rng, opts, events);
@@ -458,6 +459,7 @@ TEST(RecorderNormalizeProps, RandomOutputRespectsBoundsAndJsonRoundTrip) {
     auto rng = fuzzcfg::makeRng(fuzzcfg::kNormalizePropsSeed);
 
     for (int caseNo = 0; caseNo < fuzzcfg::kNormalizePropsCases; ++caseNo) {
+        SCOPED_TRACE(fuzzcfg::formatSeedCase(fuzzcfg::kNormalizePropsSeed, caseNo));
         NormalizeOptions opts;
         std::vector<RawEvent> events;
         generateCase(rng, opts, events);

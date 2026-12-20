@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <random>
+#include <sstream>
+#include <string>
 
 // Central knobs for the randomized tests in test_recorder_normalize_diff.cpp
 // and test_json_fuzz.cpp. Seeds are fixed so a failure can be reproduced by
@@ -44,6 +46,12 @@ inline constexpr int kLangTableRandomCases = 3000;
 
 inline std::mt19937 makeRng(const std::uint32_t seed) {
     return std::mt19937(seed);
+}
+
+inline std::string formatSeedCase(const std::uint32_t seed, const int caseNo) {
+    std::ostringstream out;
+    out << "seed=0x" << std::hex << seed << std::dec << " case=" << caseNo;
+    return out.str();
 }
 
 } // namespace fuzzcfg
