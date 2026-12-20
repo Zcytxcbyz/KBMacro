@@ -359,3 +359,156 @@ TEST(Normalize, ClickDelayIsMeasuredToThePress) {
     // 100 (press) - 20 (previous action ended) = 80, not 150 - 20 = 130
     EXPECT_EQ(actions[1].delayMs, 80);
 }
+
+// ---- behavioral regressions: ordering, modifier trimming and delay clamping ----
+
+TEST(Normalize, HoldKeyThenClickStaysInOrder) {
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, 65, 0),
+            buttonEvent(RawKind::ButtonDown, MouseButton::Left, 100, 100, 100),
+            buttonEvent(RawKind::ButtonUp, MouseButton::Left, 100, 100, 150),
+            keyEvent(RawKind::KeyUp, 65, 200),
+    };
+
+    const auto actions = recorder::normalize(events, plainOpts());
+    ASSERT_EQ(actions.size(), 3u);
+
+    EXPECT_EQ(actions[0].type, ActionType::Keyboard);
+    EXPECT_EQ(actions[0].keyEvent, KeyEventType::Down);
+    EXPECT_EQ(actions[0].delayMs, 0);
+
+    EXPECT_EQ(actions[1].type, ActionType::MouseClick);
+    EXPECT_EQ(actions[1].delayMs, 100);
+    EXPECT_EQ(actions[1].holdMs, 50);
+
+    EXPECT_EQ(actions[2].type, ActionType::Keyboard);
+    EXPECT_EQ(actions[2].keyEvent, KeyEventType::Up);
+    EXPECT_EQ(actions[2].delayMs, 50);
+}
+
+TEST(Normalize, SecondButtonDownEmitsFirstPressFirst) {
+    const std::vector<RawEvent> events{
+            buttonEvent(RawKind::ButtonDown, MouseButton::Left, 10, 10, 0),
+            buttonEvent(RawKind::ButtonDown, MouseButton::Right, 20, 20, 50),
+            buttonEvent(RawKind::ButtonUp, MouseButton::Left, 10, 10, 100),
+            buttonEvent(RawKind::ButtonUp, MouseButton::Right, 20, 20, 150),
+    };
+
+    const auto actions = recorder::normalize(events, plainOpts());
+    ASSERT_EQ(actions.size(), 4u);
+
+    EXPECT_EQ(actions[0].type, ActionType::MouseDown);
+    EXPECT_EQ(actions[0].button, MouseButton::Left);
+    EXPECT_EQ(actions[0].x, 10);
+    EXPECT_EQ(actions[0].y, 10);
+    EXPECT_EQ(actions[0].delayMs, 0);
+
+    EXPECT_EQ(actions[1].type, ActionType::MouseDown);
+    EXPECT_EQ(actions[1].button, MouseButton::Right);
+    EXPECT_EQ(actions[1].x, 20);
+    EXPECT_EQ(actions[1].delayMs, 50);
+
+    EXPECT_EQ(actions[2].type, ActionType::MouseUp);
+    EXPECT_EQ(actions[2].button, MouseButton::Left);
+    EXPECT_EQ(actions[2].delayMs, 50);
+
+    EXPECT_EQ(actions[3].type, ActionType::MouseUp);
+    EXPECT_EQ(actions[3].button, MouseButton::Right);
+    EXPECT_EQ(actions[3].delayMs, 50);
+}
+
+TEST(Normalize, KeyUpDuringMousePressKeepsOrder) {
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, 65, 0),
+            buttonEvent(RawKind::ButtonDown, MouseButton::Left, 100, 100, 100),
+            keyEvent(RawKind::KeyUp, 65, 120),
+            buttonEvent(RawKind::ButtonUp, MouseButton::Left, 100, 100, 150),
+    };
+
+    const auto actions = recorder::normalize(events, plainOpts());
+    ASSERT_EQ(actions.size(), 4u);
+
+    EXPECT_EQ(actions[0].type, ActionType::Keyboard);
+    EXPECT_EQ(actions[0].keyEvent, KeyEventType::Down);
+    EXPECT_EQ(actions[1].type, ActionType::MouseDown);
+    EXPECT_EQ(actions[1].delayMs, 100);
+    EXPECT_EQ(actions[2].type, ActionType::Keyboard);
+    EXPECT_EQ(actions[2].keyEvent, KeyEventType::Up);
+    EXPECT_EQ(actions[2].delayMs, 20);
+    EXPECT_EQ(actions[3].type, ActionType::MouseUp);
+    EXPECT_EQ(actions[3].delayMs, 30);
+}
+
+TEST(Normalize, HeadModifierPairIsKept) {
+    NormalizeOptions opts = plainOpts();
+    opts.startMods = hk::kModCtrl;
+
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, kVkControl, 0),
+            keyEvent(RawKind::KeyUp, kVkControl, 10),
+            keyEvent(RawKind::KeyDown, 65, 20),
+            keyEvent(RawKind::KeyUp, 65, 30),
+    };
+
+    const auto actions = recorder::normalize(events, opts);
+    ASSERT_EQ(actions.size(), 2u);
+    EXPECT_EQ(actions[0].type, ActionType::KeyboardPress);
+    EXPECT_EQ(actions[0].hotkey.vk, kVkControl);
+    EXPECT_EQ(actions[0].holdMs, 10);
+    EXPECT_EQ(actions[1].type, ActionType::KeyboardPress);
+    EXPECT_EQ(actions[1].delayMs, 10);
+}
+
+TEST(Normalize, TailTrimKeepsPairedModifierAroundAction) {
+    NormalizeOptions opts = plainOpts();
+    opts.stopMods = hk::kModCtrl;
+
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, kVkControl, 0),
+            keyEvent(RawKind::KeyDown, 65, 10),
+            keyEvent(RawKind::KeyUp, 65, 20),
+            keyEvent(RawKind::KeyUp, kVkControl, 30),
+    };
+
+    const auto actions = recorder::normalize(events, opts);
+    ASSERT_EQ(actions.size(), 3u);
+    EXPECT_EQ(actions[0].type, ActionType::Keyboard);
+    EXPECT_EQ(actions[0].keyEvent, KeyEventType::Down);
+    EXPECT_EQ(actions[0].hotkey.vk, kVkControl);
+    EXPECT_EQ(actions[1].type, ActionType::KeyboardPress);
+    EXPECT_EQ(actions[1].hotkey.vk, 65u);
+    EXPECT_EQ(actions[2].type, ActionType::Keyboard);
+    EXPECT_EQ(actions[2].keyEvent, KeyEventType::Up);
+    EXPECT_EQ(actions[2].hotkey.vk, kVkControl);
+}
+
+TEST(Normalize, TailTrimStripsOnlyUnpairedStopModifier) {
+    NormalizeOptions opts = plainOpts();
+    opts.stopMods = hk::kModCtrl;
+
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, kVkControl, 0),
+            keyEvent(RawKind::KeyUp, kVkControl, 10),
+            keyEvent(RawKind::KeyDown, kVkControl, 20), // stop hotkey's Ctrl press, release never captured
+    };
+
+    const auto actions = recorder::normalize(events, opts);
+    ASSERT_EQ(actions.size(), 1u);
+    EXPECT_EQ(actions[0].type, ActionType::KeyboardPress);
+    EXPECT_EQ(actions[0].hotkey.vk, kVkControl);
+    EXPECT_EQ(actions[0].holdMs, 10);
+}
+
+TEST(Normalize, DelayMsIsClampedToExportRange) {
+    const std::vector<RawEvent> events{
+            keyEvent(RawKind::KeyDown, 65, 0),
+            keyEvent(RawKind::KeyUp, 65, 10),
+            keyEvent(RawKind::KeyDown, 66, 5000000),
+            keyEvent(RawKind::KeyUp, 66, 5000010),
+    };
+
+    const auto actions = recorder::normalize(events, plainOpts());
+    ASSERT_EQ(actions.size(), 2u);
+    EXPECT_EQ(actions[1].type, ActionType::KeyboardPress);
+    EXPECT_EQ(actions[1].delayMs, 3600000); // clamped to the same bound fromJson enforces
+}

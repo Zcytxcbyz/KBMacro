@@ -1,5 +1,5 @@
 // ============================================================
-// Recorder normalization: invariant + randomized differential tests.
+// Recorder normalization: randomized differential and property tests.
 //
 // The oracle below is an independent reference implementation written
 // straight from the spec: every action carries an explicit [start, end]
@@ -7,9 +7,7 @@
 // Random sequences mix key down/up (with repeats and strays), mouse moves
 // (jitter / drag), overlapping buttons, wheel deltas, modifier keys and
 // hotkey main keys, plus clock back-steps and >1h gaps.
-//
-// The targeted regression tests encode the intended semantics and are
-// expected to fail until the 4 normalize bugs are fixed.
+// Deterministic behavior tests live in test_recorder_normalize.cpp.
 // ============================================================
 
 #include <gtest/gtest.h>
@@ -37,8 +35,6 @@ namespace {
 using recorder::NormalizeOptions;
 using recorder::RawEvent;
 using recorder::RawKind;
-
-constexpr unsigned kVkControl = 0x11; // VK_CONTROL
 
 constexpr int kTestDragThreshold = 2;
 constexpr int kTestWheelDelta = 120;
@@ -403,161 +399,6 @@ void generateCase(std::mt19937 &rng, NormalizeOptions &opts, std::vector<RawEven
             events.push_back(makeWheel(kDeltas[rng() % std::size(kDeltas)], t, (rng() % 2u == 0)));
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Targeted regression cases (red until the 4 normalize bugs are fixed).
-// ---------------------------------------------------------------------------
-
-TEST(RecorderNormalizeRegression, HoldKeyThenClickStaysInOrder) {
-    const std::vector<RawEvent> events{
-            makeKey(RawKind::KeyDown, 65, 0),
-            makeButton(RawKind::ButtonDown, MouseButton::Left, 100, 100, 100),
-            makeButton(RawKind::ButtonUp, MouseButton::Left, 100, 100, 150),
-            makeKey(RawKind::KeyUp, 65, 200),
-    };
-
-    const auto actions = recorder::normalize(events, NormalizeOptions{});
-    ASSERT_EQ(actions.size(), 3u);
-
-    EXPECT_EQ(actions[0].type, ActionType::Keyboard);
-    EXPECT_EQ(actions[0].keyEvent, KeyEventType::Down);
-    EXPECT_EQ(actions[0].delayMs, 0);
-
-    EXPECT_EQ(actions[1].type, ActionType::MouseClick);
-    EXPECT_EQ(actions[1].delayMs, 100);
-    EXPECT_EQ(actions[1].holdMs, 50);
-
-    EXPECT_EQ(actions[2].type, ActionType::Keyboard);
-    EXPECT_EQ(actions[2].keyEvent, KeyEventType::Up);
-    EXPECT_EQ(actions[2].delayMs, 50);
-}
-
-TEST(RecorderNormalizeRegression, SecondButtonDownEmitsFirstPressFirst) {
-    const std::vector<RawEvent> events{
-            makeButton(RawKind::ButtonDown, MouseButton::Left, 10, 10, 0),
-            makeButton(RawKind::ButtonDown, MouseButton::Right, 20, 20, 50),
-            makeButton(RawKind::ButtonUp, MouseButton::Left, 10, 10, 100),
-            makeButton(RawKind::ButtonUp, MouseButton::Right, 20, 20, 150),
-    };
-
-    const auto actions = recorder::normalize(events, NormalizeOptions{});
-    ASSERT_EQ(actions.size(), 4u);
-
-    EXPECT_EQ(actions[0].type, ActionType::MouseDown);
-    EXPECT_EQ(actions[0].button, MouseButton::Left);
-    EXPECT_EQ(actions[0].x, 10);
-    EXPECT_EQ(actions[0].y, 10);
-    EXPECT_EQ(actions[0].delayMs, 0);
-
-    EXPECT_EQ(actions[1].type, ActionType::MouseDown);
-    EXPECT_EQ(actions[1].button, MouseButton::Right);
-    EXPECT_EQ(actions[1].x, 20);
-    EXPECT_EQ(actions[1].delayMs, 50);
-
-    EXPECT_EQ(actions[2].type, ActionType::MouseUp);
-    EXPECT_EQ(actions[2].button, MouseButton::Left);
-    EXPECT_EQ(actions[2].delayMs, 50);
-
-    EXPECT_EQ(actions[3].type, ActionType::MouseUp);
-    EXPECT_EQ(actions[3].button, MouseButton::Right);
-    EXPECT_EQ(actions[3].delayMs, 50);
-}
-
-TEST(RecorderNormalizeRegression, KeyUpDuringMousePressKeepsOrder) {
-    const std::vector<RawEvent> events{
-            makeKey(RawKind::KeyDown, 65, 0),
-            makeButton(RawKind::ButtonDown, MouseButton::Left, 100, 100, 100),
-            makeKey(RawKind::KeyUp, 65, 120),
-            makeButton(RawKind::ButtonUp, MouseButton::Left, 100, 100, 150),
-    };
-
-    const auto actions = recorder::normalize(events, NormalizeOptions{});
-    ASSERT_EQ(actions.size(), 4u);
-
-    EXPECT_EQ(actions[0].type, ActionType::Keyboard);
-    EXPECT_EQ(actions[0].keyEvent, KeyEventType::Down);
-    EXPECT_EQ(actions[1].type, ActionType::MouseDown);
-    EXPECT_EQ(actions[1].delayMs, 100);
-    EXPECT_EQ(actions[2].type, ActionType::Keyboard);
-    EXPECT_EQ(actions[2].keyEvent, KeyEventType::Up);
-    EXPECT_EQ(actions[2].delayMs, 20);
-    EXPECT_EQ(actions[3].type, ActionType::MouseUp);
-    EXPECT_EQ(actions[3].delayMs, 30);
-}
-
-TEST(RecorderNormalizeRegression, HeadModifierPairIsKept) {
-    NormalizeOptions opts;
-    opts.startMods = hk::kModCtrl;
-
-    const std::vector<RawEvent> events{
-            makeKey(RawKind::KeyDown, kVkControl, 0),
-            makeKey(RawKind::KeyUp, kVkControl, 10),
-            makeKey(RawKind::KeyDown, 65, 20),
-            makeKey(RawKind::KeyUp, 65, 30),
-    };
-
-    const auto actions = recorder::normalize(events, opts);
-    ASSERT_EQ(actions.size(), 2u);
-    EXPECT_EQ(actions[0].type, ActionType::KeyboardPress);
-    EXPECT_EQ(actions[0].hotkey.vk, kVkControl);
-    EXPECT_EQ(actions[0].holdMs, 10);
-    EXPECT_EQ(actions[1].type, ActionType::KeyboardPress);
-    EXPECT_EQ(actions[1].delayMs, 10);
-}
-
-TEST(RecorderNormalizeRegression, TailTrimKeepsPairedModifierAroundAction) {
-    NormalizeOptions opts;
-    opts.stopMods = hk::kModCtrl;
-
-    const std::vector<RawEvent> events{
-            makeKey(RawKind::KeyDown, kVkControl, 0),
-            makeKey(RawKind::KeyDown, 65, 10),
-            makeKey(RawKind::KeyUp, 65, 20),
-            makeKey(RawKind::KeyUp, kVkControl, 30),
-    };
-
-    const auto actions = recorder::normalize(events, opts);
-    ASSERT_EQ(actions.size(), 3u);
-    EXPECT_EQ(actions[0].type, ActionType::Keyboard);
-    EXPECT_EQ(actions[0].keyEvent, KeyEventType::Down);
-    EXPECT_EQ(actions[0].hotkey.vk, kVkControl);
-    EXPECT_EQ(actions[1].type, ActionType::KeyboardPress);
-    EXPECT_EQ(actions[1].hotkey.vk, 65u);
-    EXPECT_EQ(actions[2].type, ActionType::Keyboard);
-    EXPECT_EQ(actions[2].keyEvent, KeyEventType::Up);
-    EXPECT_EQ(actions[2].hotkey.vk, kVkControl);
-}
-
-TEST(RecorderNormalizeRegression, TailTrimStripsOnlyUnpairedStopModifier) {
-    NormalizeOptions opts;
-    opts.stopMods = hk::kModCtrl;
-
-    const std::vector<RawEvent> events{
-            makeKey(RawKind::KeyDown, kVkControl, 0),
-            makeKey(RawKind::KeyUp, kVkControl, 10),
-            makeKey(RawKind::KeyDown, kVkControl, 20), // stop hotkey's Ctrl press, release never captured
-    };
-
-    const auto actions = recorder::normalize(events, opts);
-    ASSERT_EQ(actions.size(), 1u);
-    EXPECT_EQ(actions[0].type, ActionType::KeyboardPress);
-    EXPECT_EQ(actions[0].hotkey.vk, kVkControl);
-    EXPECT_EQ(actions[0].holdMs, 10);
-}
-
-TEST(RecorderNormalizeRegression, DelayMsIsClampedToExportRange) {
-    const std::vector<RawEvent> events{
-            makeKey(RawKind::KeyDown, 65, 0),
-            makeKey(RawKind::KeyUp, 65, 10),
-            makeKey(RawKind::KeyDown, 66, 5000000),
-            makeKey(RawKind::KeyUp, 66, 5000010),
-    };
-
-    const auto actions = recorder::normalize(events, NormalizeOptions{});
-    ASSERT_EQ(actions.size(), 2u);
-    EXPECT_EQ(actions[1].type, ActionType::KeyboardPress);
-    EXPECT_EQ(actions[1].delayMs, 3600000); // clamped to the same bound fromJson enforces
 }
 
 // ---------------------------------------------------------------------------

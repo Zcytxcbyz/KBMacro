@@ -44,12 +44,12 @@ set(TEST_SOURCES
         test_keyboard.cpp
         test_playback.cpp
         test_coordadapt.cpp
-        test_recorder_normalize.cpp
-        test_recorder_normalize_diff.cpp
         test_ratelimiter.cpp
         test_actionscale.cpp
         test_langtable.cpp
         test_action_contract.cpp
+        test_recorder_normalize.cpp
+        test_recorder_normalize_diff.cpp
 )
 
 add_executable(KBMacroTests ${TEST_SOURCES} ${TESTED_SOURCES})
