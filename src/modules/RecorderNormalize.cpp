@@ -1,5 +1,6 @@
 #include "modules/RecorderNormalize.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <optional>
 #include <unordered_set>
@@ -19,6 +20,10 @@ constexpr int kWheelDelta = 120;
 // genuinely long hold behind one row (keep the raw Down/Up pair instead of shortening the data)
 constexpr int kMaxFoldHoldMs = 3600000;
 
+// delay/hold written by normalization must stay inside the range Action's deserializer accepts,
+// otherwise export -> import changes the numbers
+constexpr int kMaxDurationMs = kMaxFoldHoldMs;
+
 // whether this event is "a modifier key of some hotkey"
 [[nodiscard]] bool isModifierEventOf(const recorder::RawEvent &e, const unsigned mask) noexcept {
     if (mask == 0) return false;
@@ -37,25 +42,47 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
     if (events.empty()) return out;
 
     // ---- 1. head/tail stripping ----
-    // head is "modifier keys of the start hotkey" (the user pressed Ctrl etc. before pressing the hotkey),
-    // tail is "modifier keys of the stop hotkey" (the hotkey already stopped the thread, releases are its echo).
+    // head: the start hotkey's modifiers were pressed before recording began, so only an unpaired
+    // release can show up there. a Down (or a paired Down/Up) is real user input and stays.
+    // tail: the stop hotkey's modifier press can leave an unpaired Down (its release never arrived);
+    // strip trailing modifier events only while they are unpaired, never half of a real pair.
     std::size_t begin = 0;
     std::size_t end = events.size();
 
-    while (begin < end && isModifierEventOf(events[begin], opts.startMods))
+    while (begin < end && events[begin].kind == RawKind::KeyUp && isModifierEventOf(events[begin], opts.startMods))
         ++begin;
-    while (end > begin && isModifierEventOf(events[end - 1], opts.stopMods))
+    while (end > begin) {
+        const RawEvent &last = events[end - 1];
+        if (!isModifierEventOf(last, opts.stopMods)) break;
+
+        if (last.kind == RawKind::KeyUp) {
+            bool matched = false;
+            for (std::size_t j = begin; j + 1 < end; ++j) {
+                if (events[j].kind == RawKind::KeyDown && events[j].vk == last.vk) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched) break; // a real release closing a real press: keep the pair
+        }
         --end;
+    }
 
     // ---- 2. per-event normalization ----
     bool haveLast = false;
     std::uint32_t lastTime = 0;
 
+    // clamped delay from the previous emitted action; negative / absurd values must not reach the file
+    const auto delayAt = [&](const std::uint32_t time) -> int {
+        if (!haveLast) return 0;
+        return std::clamp(static_cast<int>(time - lastTime), 0, kMaxDurationMs);
+    };
+
     const auto emit = [&](Action action, const std::uint32_t time) {
-        action.delayMs = haveLast ? static_cast<int>(time - lastTime) : 0;
+        action.delayMs = delayAt(time);
         haveLast = true;
         lastTime = time;
-        out.push_back(std::move(action)); // NOLINT(*-move-const-arg)
+        out.push_back(action);
     };
 
     // a keyboard Down waiting for its Up: not emitted yet, so the pair can still fold into one press
@@ -69,9 +96,9 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
     };
 
     // anything else that reaches the output closes the fold window first, so the order stays chronological
-    const auto push = [&](Action action, const std::uint32_t time) {
+    const auto push = [&](const Action &action, const std::uint32_t time) {
         flushPendingDown();
-        emit(std::move(action), time);
+        emit(action, time);
     };
 
     const auto limitReached = [&] { return opts.maxActions > 0 && static_cast<int>(out.size()) >= opts.maxActions; };
@@ -94,6 +121,15 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
     int wheelPending = 0;
     bool wheelHorizontal = false;
 
+    // a pending mouse press must be decided before any later event: once something else happens during
+    // the press it is no longer a click, so emit its Down now and let its Up become a MouseUp
+    const auto finalizePendingButton = [&] {
+        if (!havePendingDown || dragging) return;
+        push(Action{.type = ActionType::MouseDown, .x = pendingX, .y = pendingY, .button = pendingButton}, pendingTime);
+        emittedButtons.insert(pendingButton);
+        dragging = true;
+    };
+
     for (std::size_t i = begin; i < end && !limitReached(); ++i) {
         const RawEvent &e = events[i];
 
@@ -109,6 +145,9 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
                 // auto-repeat: holding the key sends repeated Down, keep only the first
                 if (!keysDown.insert(e.vk).second) continue;
 
+                // a later keyboard event closes a pending mouse press first (chronological order)
+                finalizePendingButton();
+
                 // a second Down (chord, or the same key again) ends the window: emit the old one unchanged
                 flushPendingDown();
                 pendingDown = Action{.type = ActionType::Keyboard,
@@ -122,18 +161,21 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
             // otherwise playback would release a key that was never pressed
             if (keysDown.erase(e.vk) == 0) continue;
 
+            // an Up while a mouse press is pending closes that click window: emit the press first
+            finalizePendingButton();
+
             // nothing was emitted in between and the span is sane: one press instead of Down + Up
             if (pendingDown && pendingDown->hotkey.vk == e.vk) {
                 const auto hold = static_cast<int>(e.time - pendingDownTime);
-                if (hold <= kMaxFoldHoldMs) {
+                if (hold >= 0 && hold <= kMaxFoldHoldMs) {
                     Action press = *pendingDown;
                     press.type = ActionType::KeyboardPress;
                     press.holdMs = hold;
-                    press.delayMs = haveLast ? static_cast<int>(pendingDownTime - lastTime) : 0;
+                    press.delayMs = delayAt(pendingDownTime);
                     haveLast = true;
                     lastTime = e.time; // the press covers the whole span
                     pendingDown.reset();
-                    out.push_back(std::move(press));
+                    out.push_back(press);
                     continue;
                 }
             }
@@ -154,10 +196,7 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
                 }
 
                 // threshold crossed: emit the press (start point) first, then this move
-                push(Action{.type = ActionType::MouseDown, .x = pendingX, .y = pendingY, .button = pendingButton},
-                     pendingTime);
-                emittedButtons.insert(pendingButton);
-                dragging = true;
+                finalizePendingButton();
             }
 
             push(Action{.type = ActionType::MouseMove, .x = e.x, .y = e.y}, e.time);
@@ -167,7 +206,9 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
         // ---- mouse down ----
         if (e.kind == RawKind::ButtonDown) {
             if (havePendingDown) {
-                // a button is already down: emit this one directly, it does not join click merging (multi-press)
+                // a button is already down: emit its pending press first, then this one directly;
+                // it does not join click merging (multi-press)
+                finalizePendingButton();
                 push(Action{.type = ActionType::MouseDown, .x = e.x, .y = e.y, .button = e.button}, e.time);
                 emittedButtons.insert(e.button);
                 continue;
@@ -200,19 +241,32 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
                     push(Action{.type = ActionType::MouseUp, .x = e.x, .y = e.y, .button = e.button}, e.time);
                 } else {
                     // pressed and released in place: collapse into one click, hold duration is the real span
-                    auto click = Action{
-                            .type = ActionType::MouseClick, .x = pendingX, .y = pendingY, .button = pendingButton};
-                    click.holdMs = static_cast<int>(e.time - pendingTime);
-                    // delay points at the press: playback waits delayMs, then presses and holds holdMs,
-                    // so the release lands back on the recorded time. lastTime stays at the release.
-                    click.delayMs = haveLast ? static_cast<int>(pendingTime - lastTime) : 0;
-                    haveLast = true;
-                    lastTime = e.time; // the click covers the whole span
-                    out.push_back(std::move(click));
+                    flushPendingDown(); // a held keyboard Down must stay in front of the click
+                    const auto hold = static_cast<int>(e.time - pendingTime);
+                    if (hold >= 0 && hold <= kMaxDurationMs) {
+                        auto click = Action{
+                                .type = ActionType::MouseClick, .x = pendingX, .y = pendingY, .button = pendingButton};
+                        click.holdMs = hold;
+                        // delay points at the press: playback waits delayMs, then presses and holds holdMs,
+                        // so the release lands back on the recorded time. lastTime stays at the release.
+                        click.delayMs = delayAt(pendingTime);
+                        haveLast = true;
+                        lastTime = e.time; // the click covers the whole span
+                        out.push_back(click);
+                    } else {
+                        // absurdly long press or clock glitch: keep Down + Up so holdMs stays exportable
+                        push(Action{.type = ActionType::MouseDown,
+                                    .x = pendingX,
+                                    .y = pendingY,
+                                    .button = pendingButton},
+                             pendingTime);
+                        push(Action{.type = ActionType::MouseUp, .x = e.x, .y = e.y, .button = e.button}, e.time);
+                    }
                 }
 
                 havePendingDown = false;
                 dragging = false;
+                emittedButtons.erase(pendingButton);
                 continue;
             }
 
@@ -225,6 +279,9 @@ std::vector<Action> normalize(const std::vector<RawEvent> &events, const Normali
 
         // ---- wheel ----
         if (e.kind == RawKind::Wheel) {
+            // a wheel event during a mouse press closes the click window
+            finalizePendingButton();
+
             if (wheelHorizontal != e.horizontal && wheelPending != 0) {
                 // on a horizontal/vertical switch the sub-notch leftover is dropped (rare, no rounding for the user)
                 wheelPending = 0;

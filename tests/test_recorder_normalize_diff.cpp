@@ -234,15 +234,14 @@ std::vector<Action> oracleNormalize(const std::vector<RawEvent> &events, const N
                                                 .button = pendingButton},
                                          pendingTime);
                     }
-                    emitWithFlushKey(Action{.type = ActionType::MouseUp, .x = e.x, .y = e.y, .button = e.button}, e.time);
+                    emitWithFlushKey(Action{.type = ActionType::MouseUp, .x = e.x, .y = e.y, .button = e.button},
+                                     e.time);
                 } else {
                     flushKey();
                     const auto hold = static_cast<int>(e.time - pendingTime);
                     if (hold >= 0 && hold <= kTestMaxDurationMs) {
-                        Action click{.type = ActionType::MouseClick,
-                                     .x = pendingX,
-                                     .y = pendingY,
-                                     .button = pendingButton};
+                        Action click{
+                                .type = ActionType::MouseClick, .x = pendingX, .y = pendingY, .button = pendingButton};
                         click.holdMs = hold;
                         click.delayMs = delayTo(pendingTime);
                         haveLast = true;
@@ -278,9 +277,8 @@ std::vector<Action> oracleNormalize(const std::vector<RawEvent> &events, const N
                 const int notches = wheelPending / kTestWheelDelta;
                 wheelPending -= notches * kTestWheelDelta;
                 const bool positive = notches > 0;
-                const WheelDirection dir = wheelHorizontal
-                                                   ? (positive ? WheelDirection::Right : WheelDirection::Left)
-                                                   : (positive ? WheelDirection::Up : WheelDirection::Down);
+                const WheelDirection dir = wheelHorizontal ? (positive ? WheelDirection::Right : WheelDirection::Left)
+                                                           : (positive ? WheelDirection::Up : WheelDirection::Down);
                 emitWithFlushKey(
                         Action{.type = ActionType::MouseWheel, .wheelDirection = dir, .wheelSteps = absInt(notches)},
                         e.time);
@@ -333,10 +331,10 @@ void generateCase(std::mt19937 &rng, NormalizeOptions &opts, std::vector<RawEven
     opts.stopKeyVk = kMainKeys[rng() % std::size(kMainKeys)];
     opts.maxActions = 0;
 
-    static constexpr unsigned kVks[] = {0x41u, 0x42u, 0x43u, 0x44u, 0x20u, 0x10u,
-                                        0x11u, 0x12u, 0x5Bu, 0x72u, 0x73u, 0x74u};
-    static constexpr MouseButton kButtons[] = {MouseButton::Left, MouseButton::Right, MouseButton::Middle,
-                                               MouseButton::Side1, MouseButton::Side2};
+    static constexpr unsigned kVks[] = {
+            0x41u, 0x42u, 0x43u, 0x44u, 0x20u, 0x10u, 0x11u, 0x12u, 0x5Bu, 0x72u, 0x73u, 0x74u};
+    static constexpr MouseButton kButtons[] = {
+            MouseButton::Left, MouseButton::Right, MouseButton::Middle, MouseButton::Side1, MouseButton::Side2};
     static constexpr int kDeltas[] = {-240, -120, -60, 60, 120, 240};
     constexpr std::size_t kButtonCount = std::size(kButtons);
 
@@ -598,11 +596,14 @@ TEST(RecorderNormalizeDiff, RandomEventsMatchOracle) {
             if (got.size() == want.size()) msg << ", first differing index " << firstDiff;
             msg << "\nopts: startKeyVk=" << opts.startKeyVk << " stopKeyVk=" << opts.stopKeyVk
                 << " startMods=" << opts.startMods << " stopMods=" << opts.stopMods << "\nevents:\n";
-            for (const auto &e : events) msg << "  " << describeEvent(e) << "\n";
+            for (const auto &e : events)
+                msg << "  " << describeEvent(e) << "\n";
             msg << "got:\n";
-            for (const auto &a : got) msg << "  " << describeAction(a) << "\n";
+            for (const auto &a : got)
+                msg << "  " << describeAction(a) << "\n";
             msg << "oracle:\n";
-            for (const auto &a : want) msg << "  " << describeAction(a) << "\n";
+            for (const auto &a : want)
+                msg << "  " << describeAction(a) << "\n";
             FAIL() << msg.str();
         }
     }
@@ -632,8 +633,8 @@ TEST(RecorderNormalizeProps, RandomOutputRespectsBoundsAndJsonRoundTrip) {
 
             nlohmann::json j = a;
             const Action back = j.get<Action>();
-            ASSERT_TRUE(sameAction(a, back)) << "JSON round-trip changed case " << caseNo << " action " << i
-                                             << ": " << describeAction(a) << " -> " << describeAction(back);
+            ASSERT_TRUE(sameAction(a, back)) << "JSON round-trip changed case " << caseNo << " action " << i << ": "
+                                             << describeAction(a) << " -> " << describeAction(back);
         }
     }
 }
