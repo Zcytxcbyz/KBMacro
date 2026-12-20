@@ -245,7 +245,7 @@ cmake --build build/debug
 ctest --test-dir build/debug --output-on-failure
 ```
 
-185 cases, a few seconds on a modern machine. The suite covers the pure logic
+201 cases, a few seconds on a modern machine. The suite covers the pure logic
 only — run modes, timing, action serialisation, coordinate adaptation, hotkey
 text formatting, recording normalisation and speed scaling. UI, hooks and
 `SendInput` are covered by the manual smoke checklist instead.
