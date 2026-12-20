@@ -389,7 +389,15 @@ void ClickerPanel::onImport(wxCommandEvent &) {
     }
 
     // Version check
-    if (const int fileVer = j.value("version", 1); fileVer > kClickerParamsVersion) {
+    int fileVer = 1;
+    try {
+        fileVer = j.value("version", 1);
+    } catch (const std::exception &e) {
+        LOG_WARN("clicker: import bad version field: {}", e.what());
+        uibtn::messageBox(TR(IDS_MSG_IMPORT_FAILED), TR(IDS_APP_TITLE), wxOK | wxICON_ERROR, this);
+        return;
+    }
+    if (fileVer > kClickerParamsVersion) {
         LOG_WARN("clicker: import version {} > supported {}", fileVer, kClickerParamsVersion);
         uibtn::messageBox(TR(IDS_MSG_IMPORT_FAILED), TR(IDS_APP_TITLE), wxOK | wxICON_ERROR, this);
         return;

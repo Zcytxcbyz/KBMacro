@@ -50,6 +50,7 @@ set(TEST_SOURCES
         test_action_contract.cpp
         test_recorder_normalize.cpp
         test_recorder_normalize_diff.cpp
+        test_json_fuzz.cpp
 )
 
 add_executable(KBMacroTests ${TEST_SOURCES} ${TESTED_SOURCES})

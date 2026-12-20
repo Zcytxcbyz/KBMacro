@@ -351,7 +351,15 @@ void KeyboardPanel::onImport(wxCommandEvent &) {
         return;
     }
 
-    if (const int fileVer = j.value("version", 1); fileVer > kKeyboardParamsVersion) {
+    int fileVer = 1;
+    try {
+        fileVer = j.value("version", 1);
+    } catch (const std::exception &e) {
+        LOG_WARN("keyboard: import bad version field: {}", e.what());
+        uibtn::messageBox(TR(IDS_MSG_IMPORT_FAILED), TR(IDS_APP_TITLE), wxOK | wxICON_ERROR, this);
+        return;
+    }
+    if (fileVer > kKeyboardParamsVersion) {
         LOG_WARN("keyboard: import version {} > supported {}", fileVer, kKeyboardParamsVersion);
         uibtn::messageBox(TR(IDS_MSG_IMPORT_FAILED), TR(IDS_APP_TITLE), wxOK | wxICON_ERROR, this);
         return;

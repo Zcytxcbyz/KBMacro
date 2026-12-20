@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 
@@ -125,12 +126,20 @@ inline void to_json(nlohmann::json &j, const RunSpec &r) {
     if (r.startDelayMs > 0) j["startDelayMs"] = r.startDelayMs;
 }
 
+// Import bounds shared with ClickerParams/KeyboardParams (keep in sync with panel spin ranges).
+inline constexpr int kRunDurationSecMin = 0;
+inline constexpr int kRunDurationSecMax = 86400;
+inline constexpr int kRunCountMin = 0;
+inline constexpr int kRunCountMax = 999999;
+inline constexpr int kRunStartDelayMsMin = 0;
+inline constexpr int kRunStartDelayMsMax = 5000;
+
 inline void from_json(const nlohmann::json &j, RunSpec &r) {
     r = RunSpec{};
     r.mode = runModeFromString(j.value("mode", std::string{"Counted"}));
-    r.durationSec = j.value("durationSec", 10);
-    r.count = j.value("count", 1);
-    r.startDelayMs = j.value("startDelayMs", 0);
+    r.durationSec = std::clamp(j.value("durationSec", 10), kRunDurationSecMin, kRunDurationSecMax);
+    r.count = std::clamp(j.value("count", 1), kRunCountMin, kRunCountMax);
+    r.startDelayMs = std::clamp(j.value("startDelayMs", 0), kRunStartDelayMsMin, kRunStartDelayMsMax);
 }
 
 // ============================================================
@@ -166,11 +175,16 @@ inline void to_json(nlohmann::json &j, const ScreenSpec &s) {
     j["dpi"] = s.dpi;
 }
 
+inline constexpr int kScreenDimMin = 0;
+inline constexpr int kScreenDimMax = 32767;
+inline constexpr int kScreenDpiMin = 0;
+inline constexpr int kScreenDpiMax = 1000;
+
 inline void from_json(const nlohmann::json &j, ScreenSpec &s) {
     s = ScreenSpec{};
-    s.width = j.value("width", 0);
-    s.height = j.value("height", 0);
-    s.dpi = j.value("dpi", 0);
+    s.width = std::clamp(j.value("width", 0), kScreenDimMin, kScreenDimMax);
+    s.height = std::clamp(j.value("height", 0), kScreenDimMin, kScreenDimMax);
+    s.dpi = std::clamp(j.value("dpi", 0), kScreenDpiMin, kScreenDpiMax);
 }
 
 // ============================================================
