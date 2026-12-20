@@ -432,8 +432,8 @@ TEST(RecorderNormalizeDiff, RandomEventsMatchOracle) {
 
         if (!ok) {
             std::ostringstream msg;
-            msg << "case " << caseNo << " (seed=" << fuzzcfg::kNormalizeDiffSeed << "): got " << got.size()
-                << " action(s), oracle says " << want.size() << " action(s)";
+            msg << "case " << caseNo << " (seed=" << std::hex << fuzzcfg::kNormalizeDiffSeed << std::dec
+                << "): got " << got.size() << " action(s), oracle says " << want.size() << " action(s)";
             if (got.size() == want.size()) msg << ", first differing index " << firstDiff;
             msg << "\nopts: startKeyVk=" << opts.startKeyVk << " stopKeyVk=" << opts.stopKeyVk
                 << " startMods=" << opts.startMods << " stopMods=" << opts.stopMods << "\nevents:\n";
